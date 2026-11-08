@@ -77,7 +77,68 @@ impl Store {
             CREATE INDEX IF NOT EXISTS idx_assoc_to ON associations(to_id);
             "#,
         )?;
+        self.conn.execute_batch(
+            r#"
+            BEGIN IMMEDIATE;
+            CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS provenance_associations (
+                node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+                repository TEXT NOT NULL,
+                commit_sha TEXT NOT NULL,
+                file TEXT NOT NULL,
+                ranges_json TEXT NOT NULL,
+                record_key TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                PRIMARY KEY (node_id, repository, commit_sha, file, ranges_json, record_key)
+            );
+            CREATE INDEX IF NOT EXISTS idx_provenance_context ON provenance_associations(repository, commit_sha, file);
+            INSERT OR IGNORE INTO schema_migrations(version) VALUES (2);
+            COMMIT;
+            "#,
+        )?;
         Ok(())
+    }
+
+    /// Private storage only. Callers must apply a public redaction boundary before export.
+    pub fn upsert_provenance(
+        &self,
+        value: &crate::provenance::ProvenanceAssociation,
+    ) -> Result<()> {
+        value
+            .validate()
+            .map_err(|code| StoreError::Msg(code.into()))?;
+        self.ensure_node(value.node_id)?;
+        let payload = serde_json::to_string(value)
+            .map_err(|_| StoreError::Msg("provenance.serialize".into()))?;
+        let ranges = serde_json::to_string(&value.ranges)
+            .map_err(|_| StoreError::Msg("provenance.serialize".into()))?;
+        self.conn.execute(
+            "INSERT INTO provenance_associations (node_id,repository,commit_sha,file,ranges_json,record_key,payload_json) VALUES (?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(node_id,repository,commit_sha,file,ranges_json,record_key) DO UPDATE SET payload_json=excluded.payload_json",
+            params![value.node_id.to_string(),value.repository,value.commit_sha,value.file,ranges,value.record_key,payload],
+        )?;
+        Ok(())
+    }
+
+    pub fn provenance_for_file(
+        &self,
+        repository: &str,
+        commit_sha: &str,
+        file: &str,
+    ) -> Result<Vec<crate::provenance::ProvenanceAssociation>> {
+        let mut stmt = self.conn.prepare("SELECT payload_json FROM provenance_associations WHERE repository=?1 AND commit_sha=?2 AND file=?3 ORDER BY node_id,record_key,ranges_json")?;
+        let rows = stmt.query_map(params![repository, commit_sha, file], |row| {
+            row.get::<_, String>(0)
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let value: crate::provenance::ProvenanceAssociation = serde_json::from_str(&row?)
+                .map_err(|_| StoreError::Msg("provenance.corrupt_payload".into()))?;
+            value
+                .validate()
+                .map_err(|code| StoreError::Msg(code.into()))?;
+            out.push(value);
+        }
+        Ok(out)
     }
 
     pub fn insert_node(&self, node: &Node) -> Result<()> {
@@ -155,7 +216,12 @@ impl Store {
         self.ensure_node(to)?;
         self.conn.execute(
             r#"INSERT INTO associations (from_id, to_id, assoc_type, local) VALUES (?1,?2,?3,?4)"#,
-            params![from.to_string(), to.to_string(), assoc_type.as_str(), local as i32],
+            params![
+                from.to_string(),
+                to.to_string(),
+                assoc_type.as_str(),
+                local as i32
+            ],
         )?;
         Ok(self.conn.last_insert_rowid())
     }
@@ -378,5 +444,129 @@ mod tests {
             .unwrap();
         assert_eq!(by_base[0].sort_key, "pcss");
         assert_eq!(by_base[1].sort_key, "pcss");
+    }
+}
+
+#[cfg(test)]
+mod provenance_tests {
+    use super::*;
+    use crate::provenance::*;
+    fn fixture(node_id: NodeId) -> ProvenanceAssociation {
+        ProvenanceAssociation {
+            node_id,
+            repository: "repo-identity".into(),
+            commit_sha: "1".repeat(40),
+            file: "src/main.rs".into(),
+            ranges: vec![ProvenanceRange { first: 1, last: 3 }],
+            record_key: "s_0123456789abcd::t_abcdef01234567".into(),
+            schema_version: "authorship/3.0.0".into(),
+            base_commit_sha: "2".repeat(40),
+            git_ai_version: None,
+            attribution: Attribution::Session {
+                record: SessionAttribution {
+                    agent_id: AgentIdentity {
+                        tool: "new-harness".into(),
+                        id: "session-1".into(),
+                        model: "unknown".into(),
+                    },
+                    human_author: Some("private@example.test".into()),
+                    custom_attributes: Default::default(),
+                },
+            },
+        }
+    }
+    #[test]
+    fn migration_and_roundtrip_keep_creator_separate() {
+        let store = Store::open_in_memory().unwrap();
+        store.migrate().unwrap();
+        let node = Node::new(NodeKind::File);
+        store.insert_node(&node).unwrap();
+        // Simulate the pre-feature schema while preserving an existing node.
+        store
+            .conn
+            .execute_batch("DROP TABLE provenance_associations; DROP TABLE schema_migrations;")
+            .unwrap();
+        store.migrate().unwrap();
+        store.migrate().unwrap();
+        let value = fixture(node.id);
+        store.upsert_provenance(&value).unwrap();
+        store.upsert_provenance(&value).unwrap();
+        assert_eq!(
+            store
+                .provenance_for_file("repo-identity", &"1".repeat(40), "src/main.rs")
+                .unwrap(),
+            vec![value]
+        );
+        let unchanged = store.get_node(node.id).unwrap();
+        assert_eq!(unchanged.creator, node.creator);
+        assert_eq!(unchanged.shard, node.shard);
+        assert!(store
+            .provenance_for_file("other", &"1".repeat(40), "src/main.rs")
+            .unwrap()
+            .is_empty());
+        store
+            .conn
+            .execute(
+                "DELETE FROM nodes WHERE id=?1",
+                params![node.id.to_string()],
+            )
+            .unwrap();
+        assert!(store
+            .provenance_for_file("repo-identity", &"1".repeat(40), "src/main.rs")
+            .unwrap()
+            .is_empty());
+    }
+    #[test]
+    fn invalid_ranges_and_wrong_identity_rejected() {
+        let store = Store::open_in_memory().unwrap();
+        let mut value = fixture(Uuid::new_v4());
+        value.ranges[0].first = 0;
+        assert!(store.upsert_provenance(&value).is_err());
+        value.ranges[0].first = 1;
+        value.record_key = "s_0123456789abcd".into();
+        assert!(value.validate().is_err());
+        value.attribution = Attribution::Untracked;
+        value.record_key.clear();
+        assert!(value.validate().is_ok());
+        value.attribution = Attribution::Human {
+            author: "Human <private@example.test>".into(),
+        };
+        value.record_key = "h_0123456789abcd".into();
+        assert!(value.validate().is_ok());
+    }
+    #[test]
+    fn legacy_statistics_and_private_attributes_roundtrip() {
+        let store = Store::open_in_memory().unwrap();
+        let node = Node::new(NodeKind::File);
+        store.insert_node(&node).unwrap();
+        let mut value = fixture(node.id);
+        let mut attributes = std::collections::BTreeMap::new();
+        attributes.insert("team".into(), "engineering".into());
+        value.record_key = "abcd1234abcd1234".into();
+        value.attribution = Attribution::LegacyPrompt {
+            record: LegacyPromptAttribution {
+                session: SessionAttribution {
+                    agent_id: AgentIdentity {
+                        tool: "new-harness".into(),
+                        id: "opaque-session".into(),
+                        model: "exact-model".into(),
+                    },
+                    human_author: Some("private@example.test".into()),
+                    custom_attributes: attributes,
+                },
+                messages_url: Some("https://private.example.test/transcript".into()),
+                total_additions: 9,
+                total_deletions: 2,
+                accepted_lines: 7,
+                overriden_lines: 1,
+            },
+        };
+        store.upsert_provenance(&value).unwrap();
+        assert_eq!(
+            store
+                .provenance_for_file("repo-identity", &"1".repeat(40), "src/main.rs")
+                .unwrap(),
+            vec![value]
+        );
     }
 }

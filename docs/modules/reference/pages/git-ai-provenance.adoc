@@ -1,0 +1,20 @@
+= Git AI provenance
+:page-orig-author: Grok Bot on behalf of Ryan Johnson
+:page-last-author: Grok Bot on behalf of Ryan Johnson
+:page-last-edited: 2026-11-08
+
+A file's creator and its search category do not establish who wrote each line. `ProvenanceAssociation` attaches private, commit-scoped Git AI attribution to a node without changing `creator`, `actor`, or the `UserAuthored` search shard.
+
+== Storage API
+
+`Store::upsert_provenance` stores a typed record keyed by node, repository identity, commit SHA, file path, serialized ascending ranges and attestation key. `Store::provenance_for_file` reads records for exactly one repository/commit/file context. Repository IDs are caller-supplied stable identifiers, not inferred filesystem paths. Line numbers are positive, inclusive, ascending and nonoverlapping within an association. Different recorded sources are not silently merged or rewritten.
+
+The attribution enum distinguishes modern sessions, legacy prompts, observed humans and explicitly untracked ranges. Modern sessions retain separate tool/conversation/model strings, human director and custom attributes. Legacy prompts additionally retain transcript pointers and the canonical `overriden_lines` statistics. Schema/base-commit/tool-version metadata is retained. Unknown tool/model values remain valid; a missing model must be supplied as `unknown` rather than guessed. Modern session keys require their trace component.
+
+== Migration
+
+Opening the store idempotently creates `provenance_associations`, a context index and the version-2 entry in `schema_migrations` inside one transaction. Existing node/name/association tables are left intact. Foreign keys link provenance to nodes with cascade deletion. No creator/shard data is rewritten. Both empty stores and pre-feature databases use the same additive migration.
+
+== Private boundary
+
+These APIs are storage, not public publishing. Their typed payloads can include private author emails, transcript capability URLs and custom attributes. Do not publish serialized records or Debug output. Public export must pass through the shared provenance redaction policy after that dependency/FFI boundary is approved. This change adds no public export, transcript fetch, Git AI recorder or dependency on an unpublished local package.

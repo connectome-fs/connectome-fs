@@ -1,0 +1,7 @@
+= 2026-11-08
+:hide-page:
+:navtree-parent: changelog.adoc
+
+== Commit-scoped provenance storage
+
+Adds private typed provenance keyed by repository, commit, file, ranges and node. The idempotent version-2 migration preserves existing nodes and classification. Modern sessions, legacy statistics, humans and untracked attribution remain distinct. See xref:reference:git-ai-provenance.adoc[reference] for validation and publication boundaries.
