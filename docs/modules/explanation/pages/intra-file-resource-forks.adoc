@@ -5,7 +5,7 @@
 :page-usage-context: Explanation article on the docs hub
 :page-orig-author: Ryan Johnson
 :page-last-author: Cursor agent on behalf of Ryan Johnson
-:page-last-edited: 2026-09-09
+:page-last-edited: 2026-11-10
 
 ifndef::page-context-active[]
 [.page-context.page-context-lead]
@@ -48,6 +48,29 @@ A *compound file* exposes a predictable router:
 Readers that only edit values traverse `/data`. Settings UIs traverse `/schema` first, then overlay `/data` — the same *schema − instance* split UniConfig uses, but **co-located** instead of sidecar files littering the tree.
 
 This mirrors classic resource-fork thinking (Mac), ZIP central directory, PDF object streams, and ELF sections — unified by a **standard route table**, not ad hoc "convention plus hope."
+
+== Expand targets as child nodes
+
+An in-editor *include* is a viewport onto a child resource identified by URI.
+Today that URI is ordinarily a file path: the editor opens a region under the
+include line and reads or writes the other file. It does not copy those bytes
+into the parent.
+
+The same gesture applies when the child is not a row in the host directory
+index. Opening a compound file and seeing a named interior route in place
+matches expanding an include — one browse operation, one browser interface,
+whether or not the backing store exposes a sibling path entry.
+
+Packing child bytes into a private archive inside the parent blob is the
+classic resource-fork *extractor* problem. Until connectome enumeration can
+surface interior routes uniformly, editors such as
+`github.com/dev-centr/expand-in-place` should keep resolving real paths rather
+than inlining fork payloads into the parent buffer.
+
+Computed layout from another view — for example a page edge inset passed into
+an embedded scene — is a *pipeline input*, not a stored pixel value. Treat it
+like schema or instance data on a fork route, not as opaque bitmap bytes inside
+the parent file.
 
 == Lazy I/O requirement
 

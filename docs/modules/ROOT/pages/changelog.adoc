@@ -3,7 +3,7 @@
 :page-usage-context: Timeline index on the docs hub; detail pages under changelog-details inherit this audience unless scoped narrower
 :page-orig-author: Ryan Johnson
 :page-last-author: Grok Bot on behalf of Ryan Johnson
-:page-last-edited: 2026-11-08
+:page-last-edited: 2026-11-10
 
 ifndef::page-context-active[]
 [.page-context.page-context-lead]
@@ -18,6 +18,13 @@ Latest contributor:: {page-last-author}
 Last updated:: {page-last-edited}
 ****
 endif::[]
+
+== 2026-11-10
+
+=== Expand targets as child nodes
+
+* Explanation: in-editor include as URI viewport; same browse gesture for interior routes without directory rows; extractor vs real paths; pipeline layout inputs vs stored pixels
+* Partner pointer: `github.com/dev-centr/expand-in-place` (editor; paths only until enumeration ships)
 
 == 2026-11-08
 
