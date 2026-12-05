@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { prepareThemedMermaidSvg } from "@dev-centr/mermaid-svg-css-vars";
+import { prepareThemedMermaidSvg } from "@devcentr/mermaid-svg-css-vars";
 
 const check = process.argv.includes("--check");
 const scriptsRoot = dirname(fileURLToPath(import.meta.url));

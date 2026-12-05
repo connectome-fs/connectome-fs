@@ -40,7 +40,7 @@ endif::[]
 
 Details: xref:changelog-details/2026-09-10 - host diagram css vars.adoc[2026-09-10 - host diagram css vars]
 
-* Regenerated Mermaid host SVGs with `@dev-centr/themed-svg` 0.2.3 so inline `fill`/`stroke` `!important` paints become `var(--themed-svg-connectome-…)`
+* Regenerated Mermaid host SVGs with `@devcentr/themed-svg` 0.2.3 so inline `fill`/`stroke` `!important` paints become `var(--themed-svg-connectome-…)`
 * Diagram builds pin themed-svg ^0.2.3 so dark host CSS can recolor nodes after runtime upgrade
 
 === Component home metadata chrome
