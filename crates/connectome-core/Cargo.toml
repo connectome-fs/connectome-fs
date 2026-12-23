@@ -2,7 +2,9 @@
 name = "connectome-core"
 version.workspace = true
 edition.workspace = true
-license-file = "../../LICENSE"
+license-file.workspace = true
+repository.workspace = true
+authors.workspace = true
 description = "GUID-addressed connectome graph: nodes, multi-names, associations, contexts"
 
 [dependencies]
@@ -11,6 +13,11 @@ uuid = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 serde_json = "1"
+blake3 = { workspace = true }
+sha2 = { workspace = true }
+hmac = { workspace = true }
+subtle = { workspace = true }
+zeroize = { workspace = true }
 
 [dev-dependencies]
 tempfile = "3"

@@ -154,6 +154,35 @@ impl SearchShardTag {
     }
 }
 
+/// Security sensitivity classification controlling default content-addressing policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Sensitivity {
+    #[default]
+    Standard,
+    Secret,
+    Public,
+}
+
+impl Sensitivity {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Standard => "standard",
+            Self::Secret => "secret",
+            Self::Public => "public",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "standard" => Some(Self::Standard),
+            "secret" => Some(Self::Secret),
+            "public" => Some(Self::Public),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Node {
     pub id: NodeId,
@@ -169,6 +198,8 @@ pub struct Node {
     pub working_set: Option<String>,
     pub shard: SearchShardTag,
     pub description: Option<String>,
+    pub sensitivity: Sensitivity,
+    pub security_domain: Option<String>,
 }
 
 impl Node {
@@ -190,6 +221,8 @@ impl Node {
             working_set: None,
             shard: SearchShardTag::UserAuthored,
             description: None,
+            sensitivity: Sensitivity::Standard,
+            security_domain: None,
         }
     }
 }

@@ -13,6 +13,8 @@ pub struct Query {
     pub role: Option<String>,
     pub creator: Option<String>,
     pub category: Option<String>,
+    pub sensitivity: Option<Sensitivity>,
+    pub domain: Option<String>,
     pub token_role: Option<NameRole>,
     pub token_value: Option<String>,
     pub link: Option<AssocType>,
@@ -48,6 +50,12 @@ impl Query {
                 "role" => q.role = Some(value.to_string()),
                 "creator" => q.creator = Some(value.to_string()),
                 "category" => q.category = Some(value.to_string()),
+                "sensitivity" => {
+                    q.sensitivity = Some(Sensitivity::parse(value).ok_or_else(|| {
+                        StoreError::Msg(format!("bad sensitivity `{value}`"))
+                    })?);
+                }
+                "domain" => q.domain = Some(value.to_string()),
                 "token" => {
                     let (r, v) = value.split_once('=').ok_or_else(|| {
                         StoreError::Msg("token filter needs role=value".into())
@@ -112,6 +120,20 @@ pub fn run_query(store: &Store, query: &Query) -> Result<Vec<(Node, Vec<NameToke
                 .category
                 .as_ref()
                 .is_some_and(|v| v.eq_ignore_ascii_case(cat))
+            {
+                continue;
+            }
+        }
+        if let Some(sens) = query.sensitivity {
+            if node.sensitivity != sens {
+                continue;
+            }
+        }
+        if let Some(ref dom) = query.domain {
+            if !node
+                .security_domain
+                .as_ref()
+                .is_some_and(|v| v.eq_ignore_ascii_case(dom))
             {
                 continue;
             }
@@ -183,5 +205,23 @@ mod tests {
         let hits = run_query(&store, &q).unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].0.id, user.id);
+    }
+
+    #[test]
+    fn query_by_sensitivity_and_domain() {
+        let store = Store::open_in_memory().unwrap();
+        let mut s = Node::new(NodeKind::File);
+        s.sensitivity = Sensitivity::Secret;
+        s.security_domain = Some("user:ryan".into());
+        let mut p = Node::new(NodeKind::File);
+        p.sensitivity = Sensitivity::Public;
+        p.security_domain = Some("public".into());
+        store.insert_node(&s).unwrap();
+        store.insert_node(&p).unwrap();
+
+        let q = Query::parse("sensitivity:secret domain:user:ryan").unwrap();
+        let hits = run_query(&store, &q).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].0.id, s.id);
     }
 }
