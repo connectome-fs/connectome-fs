@@ -3,17 +3,11 @@
 :navtree-parent: changelog.adoc
 
 Distilled record of the 2026-12-08 / 2026-12-22 design review examining
-built-in OS hashing tools, quantum/AI preimage assumptions, and content-hash
-filename security in `connectome-fs`.
+quantum/AI preimage assumptions and content-hash filename security in
+`connectome-fs`.
 
 == Questions reviewed
 
-. *OS built-in hashing* — Windows (`Get-FileHash`, legacy `certutil`), Linux
-  GNU `coreutils` (`sha256sum`, `cksum -a sha256`), and macOS/BSD
-  (`shasum -a 256`) ship SHA-256 out of the box. Low-entropy string comparison
-  should use keyed HMAC-SHA256 (`openssl dgst -sha256 -hmac`,
-  `HMACSHA256`) rather than bare digests, and avoid accidental trailing
-  newlines (`printf '%s'`).
 . *Quantum and AI "de-hashing"* — ruled out as the primary risk. Compressing
   arbitrary bytes into 32 bytes is lossy (Pigeonhole Principle). Shor breaks
   asymmetric crypto, not symmetric hashes; Grover reduces stem:[2^{256}] to

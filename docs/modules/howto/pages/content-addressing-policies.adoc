@@ -1,5 +1,5 @@
-= How to store secrets and compare hashes
-:description: Practical recipes for opaque secret storage, per-ACL domain-keyed deduplication, and safe hash comparisons with cfs and built-in OS tools.
+= How to choose content-addressing policies
+:description: Practical recipes for opaque secret storage, per-ACL domain-keyed deduplication, encrypted-ciphertext CAS, and public raw CAS in cfs.
 :page-audience: Developers and operators performing connectome-fs tasks
 :page-usage-context: How-to guide on the docs hub
 :page-orig-author: Ryan Johnson
@@ -20,8 +20,7 @@ Last updated:: {page-last-edited}
 ****
 endif::[]
 
-Use these recipes to pick the right addressing policy in `cfs` and compare
-public or low-entropy payloads safely.
+Use these recipes to bind payloads with the right addressing policy in `cfs`.
 
 == Store a secret in `opaque-namespace`
 
@@ -43,7 +42,7 @@ cfs --db my.db inspect $id   # prints handle: <redacted-secret-handle>
 cfs --db my.db verify $id
 ----
 
-== Deduplicate user files inside one ACL domain
+== Deduplicate private files inside one ACL domain
 
 Use `domain-keyed-cas` with a 64-hex-char domain key supplied via `--key-file`
 or `CFS_DOMAIN_KEY_HEX` (never on CLI `argv`).
@@ -64,38 +63,33 @@ Another domain (for example `user:bob`) with a different key produces a
 different object handle and storage key, so identical files never leak across
 ACL boundaries.
 
-== Verify a public artifact against OS built-in SHA-256
+== Bind ciphertext for untrusted or offline backends
 
-For public shareable files, `public-raw-cas` with `--algorithm sha256` matches
-native OS utilities directly:
+Use `encrypted-cas` when the backend must never see digests derived from
+plaintext. The payload must already be encrypted before binding, and
+`--encryption-scheme` is required.
+
+[source,powershell]
+----
+$enc = (cfs --db my.db add --kind file --name vault.bin --sensitivity secret --domain vault:prod).Split()[0]
+cfs --db my.db bind-content $enc --file vault.bin.enc `
+  --policy encrypted-cas `
+  --encryption-scheme aes-256-gcm `
+  --encryption-key-id kms://key-1
+cfs --db my.db verify $enc
+----
+
+== Bind public shareable artifacts
+
+For public, shareable files where deterministic unkeyed digests are intended,
+mark the node `--sensitivity public` so it defaults to `public-raw-cas`.
 
 [source,powershell]
 ----
 $pub = (cfs --db my.db add --kind file --name release.zip --sensitivity public).Split()[0]
-cfs --db my.db bind-content $pub --file release.zip --algorithm sha256
-
-cfs hash --algorithm sha256 --file release.zip
-(Get-FileHash .\release.zip -Algorithm SHA256).Hash.ToLowerInvariant()
-----
-
-== Compare low-entropy strings without leaking them
-
-Never share a bare SHA-256 digest of a password, API key, or short string.
-Use a keyed MAC with a secret loaded from a file or environment variable:
-
-* POSIX (`bash`):
-+
-[source,bash]
-----
-printf '%s' "token-candidate" | cfs hash --algorithm sha256 --keyed --key-file ./shared.key
-----
-
-* PowerShell (use `--file` to avoid PowerShell's trailing-newline pipe pitfall, or call `HMACSHA256` directly on UTF-8 bytes):
-+
-[source,powershell]
-----
-cfs hash --algorithm sha256 --keyed --key-file .\shared.key --file .\candidate.txt
+cfs --db my.db bind-content $pub --file release.zip --algorithm blake3
+cfs --db my.db verify $pub
 ----
 
 See xref:reference:content-addressing.adoc[Content addressing reference] for
-PowerShell, CMD, Linux, and macOS equivalents.
+the full schema, core API, and CLI options.

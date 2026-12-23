@@ -61,7 +61,7 @@ pub enum AddressingPolicy {
     OpaqueNamespace,
     /// Digest over caller-provided ciphertext only (`H(Encrypt(K, plaintext))`).
     EncryptedCas,
-    /// Raw unkeyed 256-bit digest for public/shareable content and cross-OS tool interop.
+    /// Raw unkeyed 256-bit digest for public, shareable content.
     PublicRawCas,
 }
 

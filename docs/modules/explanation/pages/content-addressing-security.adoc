@@ -146,8 +146,7 @@ image::content-addressing-security/secret-boundary-routing.svg["Write requests r
 
 | `public-raw-cas`
 | `public`
-| Uses raw unkeyed 256-bit BLAKE3 or SHA-256 for shareable artifacts and
-  cross-OS interoperability (`Get-FileHash`, `sha256sum`, `shasum -a 256`).
+| Uses raw unkeyed 256-bit BLAKE3 or SHA-256 for public, shareable artifacts.
   *Hard-rejected* (`StoreError::PolicyViolation`) for `secret` nodes.
 |===
 
@@ -168,8 +167,8 @@ Instead, `connectome-core` defaults to
 
 == Related
 
-* xref:reference:content-addressing.adoc[Content addressing reference] (API, schema, CLI, built-in OS hashing tools)
-* xref:howto:secrets-and-hashing.adoc[How to store secrets and compare hashes]
+* xref:reference:content-addressing.adoc[Content addressing reference] (API, schema, CLI)
+* xref:howto:content-addressing-policies.adoc[How to choose content-addressing policies]
 * xref:navigating-by-content.adoc[Labels versus wires]
 * xref:model.adoc[Connectome model]
 * xref:compatibility-projection.adoc[Compatibility projection]

@@ -20,9 +20,9 @@ SQLite schema migration v3, and documentation.
   `content_objects`, and `node_content` without storing domain keys or
   plaintext prefix bytes.
 * *Query & CLI (`cfs`)* — added `sensitivity:` and `domain:` query filters,
-  `cfs add --sensitivity/--domain`, `cfs bind-content`, `cfs inspect`,
-  `cfs verify`, and `cfs hash` (keyed or unkeyed; key material via `--key-file`
-  or environment variables only, never `argv`).
+  `cfs add --sensitivity/--domain`, `cfs bind-content`, `cfs inspect`, and
+  `cfs verify` (key material via `--key-file` or environment variables only,
+  never `argv`).
 * *Manifest hygiene* — inherited `license-file`, `repository`, and `authors`
   from `Cargo.toml` workspace metadata to eliminate unused-field warnings.
 * *Diagram & docs* — added the canonical themed Mermaid routing diagram,

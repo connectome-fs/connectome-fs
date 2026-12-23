@@ -4,7 +4,7 @@
 * How-to
 ** xref:howto:multi-names.adoc[Multi-names]
 ** xref:howto:contexts.adoc[Contexts]
-** xref:howto:secrets-and-hashing.adoc[Secrets and hashing]
+** xref:howto:content-addressing-policies.adoc[Content-addressing policies]
 * Explanation
 ** xref:explanation:model.adoc[Connectome model]
 ** xref:explanation:editions.adoc[Editions]

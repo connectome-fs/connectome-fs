@@ -1,11 +1,10 @@
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 use connectome_core::{
-    blake3_keyed_digest, digest_bytes, hmac_sha256, materialize, run_query, to_hex,
-    AddressingPolicy, AssocType, BindContentRequest, CollisionCheckPolicy, ContentPayload,
-    ContextPath, DedupOutcome, DomainKey, FsBlobStore, HashAlgorithm, MetadataShard, NameRole,
-    NameToken, Node, NodeKind, Query, SearchShard, SearchShardTag, Sensitivity, SortAxis, Store,
-    VerifyOutcome,
+    materialize, run_query, AddressingPolicy, AssocType, BindContentRequest, CollisionCheckPolicy,
+    ContentPayload, ContextPath, DedupOutcome, DomainKey, FsBlobStore, HashAlgorithm,
+    MetadataShard, NameRole, NameToken, Node, NodeKind, Query, SearchShard, SearchShardTag,
+    Sensitivity, SortAxis, Store, VerifyOutcome,
 };
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -116,27 +115,6 @@ enum Commands {
         /// Env var holding 64-hex-char domain key (default: CFS_DOMAIN_KEY_HEX)
         #[arg(long, default_value = "CFS_DOMAIN_KEY_HEX")]
         key_env: String,
-    },
-    /// Hash a file or stdin; use --keyed for low-entropy strings (reads key from --key-file or env, never argv)
-    Hash {
-        /// Input file path (reads stdin when omitted)
-        #[arg(long)]
-        file: Option<PathBuf>,
-        /// Read input bytes from stdin explicitly
-        #[arg(long)]
-        stdin: bool,
-        /// Hash algorithm (sha256 matches OS Get-FileHash / sha256sum / shasum -a 256)
-        #[arg(long, value_enum, default_value = "sha256")]
-        algorithm: AlgorithmArg,
-        /// Compute a keyed MAC (BLAKE3 keyed mode or HMAC-SHA256); recommended for low-entropy inputs
-        #[arg(long)]
-        keyed: bool,
-        /// Path to file containing key material (hex for blake3, raw trimmed or hex for hmac-sha256)
-        #[arg(long)]
-        key_file: Option<PathBuf>,
-        /// Env var holding key material (defaults to CFS_DOMAIN_KEY_HEX for blake3 or CFS_HMAC_KEY for sha256)
-        #[arg(long)]
-        key_env: Option<String>,
     },
     /// Add or list name tokens for a node
     Name {
@@ -621,40 +599,6 @@ fn main() -> Result<()> {
                     );
                 }
             }
-        }
-        Commands::Hash {
-            file,
-            stdin,
-            algorithm,
-            keyed,
-            key_file,
-            key_env,
-        } => {
-            let bytes = read_payload_bytes(file.as_deref(), stdin)?;
-            let alg: HashAlgorithm = algorithm.into();
-            let digest = if keyed {
-                let env_name = key_env.as_deref().unwrap_or(match alg {
-                    HashAlgorithm::Blake3 => "CFS_DOMAIN_KEY_HEX",
-                    HashAlgorithm::Sha256 => "CFS_HMAC_KEY",
-                });
-                let secret = load_secret_string(key_file.as_deref(), env_name)?
-                    .ok_or_else(|| {
-                        anyhow::anyhow!(
-                            "keyed hash requires --key-file or env var `{env_name}` (never pass keys on argv)"
-                        )
-                    })?;
-                match alg {
-                    HashAlgorithm::Blake3 => {
-                        let key = DomainKey::from_hex(&secret)
-                            .map_err(|e| anyhow::anyhow!("{e}"))?;
-                        blake3_keyed_digest(&key, &bytes)
-                    }
-                    HashAlgorithm::Sha256 => hmac_sha256(secret.as_bytes(), &bytes),
-                }
-            } else {
-                digest_bytes(alg, &bytes)
-            };
-            println!("{}", to_hex(&digest));
         }
         Commands::Name {
             node_id,
