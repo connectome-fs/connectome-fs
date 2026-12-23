@@ -1,0 +1,53 @@
+= 2026-12-22: Hashing security design origin
+:hide-page:
+:navtree-parent: changelog.adoc
+
+Distilled record of the 2026-12-08 / 2026-12-22 design review examining
+built-in OS hashing tools, quantum/AI preimage assumptions, and content-hash
+filename security in `connectome-fs`.
+
+== Questions reviewed
+
+. *OS built-in hashing* — Windows (`Get-FileHash`, legacy `certutil`), Linux
+  GNU `coreutils` (`sha256sum`, `cksum -a sha256`), and macOS/BSD
+  (`shasum -a 256`) ship SHA-256 out of the box. Low-entropy string comparison
+  should use keyed HMAC-SHA256 (`openssl dgst -sha256 -hmac`,
+  `HMACSHA256`) rather than bare digests, and avoid accidental trailing
+  newlines (`printf '%s'`).
+. *Quantum and AI "de-hashing"* — ruled out as the primary risk. Compressing
+  arbitrary bytes into 32 bytes is lossy (Pigeonhole Principle). Shor breaks
+  asymmetric crypto, not symmetric hashes; Grover reduces stem:[2^{256}] to
+  stem:[2^{128}]. MD5/SHA-1 breaks are collision breaks, not preimage breaks.
+. *Immediate structural leaks* — raw hashes exposed as access names create
+  known-plaintext existence oracles, offline brute-force risk on low-entropy
+  secrets, and cross-tenant deduplication side-channels.
+. *Owner ACL and architecture pushback* — on a single-user workstation where
+  directory listing (`+r`/`+x`) shares the exact same ACL as file `read`,
+  raw hashes add no new capability over opening the file directly. Real bugs
+  appear where metadata visibility decouples from payload read permissions:
+  POSIX `r-x` dirs over `0600` files, `/proc`/`argv`/`lsof`/logs, encrypted
+  volumes with cleartext metadata blocks, and network `LIST`/`HEAD` stores.
+
+== Mapping to implementation
+
+[cols="1,2"]
+|===
+| Design resolution | `connectome-core` / `cfs` implementation
+
+| Per-ACL deduplication domains
+| `Node.security_domain` + `AddressingPolicy::DomainKeyedCas` with
+  caller-supplied zeroized `DomainKey` (BLAKE3 keyed mode / HMAC-SHA256)
+
+| Traditional / opaque namespace for secrets
+| `Sensitivity::Secret` defaults to `AddressingPolicy::OpaqueNamespace`
+  (random UUIDv4 handle, no dedup, per-object random salt + MAC) and forbids
+  `PublicRawCas`
+
+| Untrusted / offline encrypted backends
+| `AddressingPolicy::EncryptedCas` requiring type-enforced
+  `ContentPayload::Ciphertext`
+
+| Collision check without leaky prefix cache
+| `CollisionCheckPolicy::VerifyBytesOnMatch` runs full byte comparison only on
+  CAS write hits; zero extra reads on unique writes or normal reads
+|===

@@ -67,6 +67,11 @@ within ordinary OS rules.
 Examples of structural (not user) concerns: edition mount points,
 system association-projection anchors, shard roots for search UX.
 
+Projected legacy trees must *never* expose raw content hashes for `secret`
+nodes and must keep directory listing/traversal ACLs aligned with underlying
+file read ACLs so metadata never becomes a known-plaintext oracle. See
+xref:content-addressing-security.adoc[Content-addressing security].
+
 == Multi-hierarchy compression
 
 Many logical hierarchies (Documents-by-project, Photos-by-date,

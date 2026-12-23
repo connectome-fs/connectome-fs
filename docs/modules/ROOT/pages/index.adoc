@@ -4,8 +4,8 @@
 :page-usage-context: Component start page on the docs hub
 :page-context-surface: component-home
 :page-orig-author: Ryan Johnson
-:page-last-author: Cursor agent on behalf of Ryan Johnson
-:page-last-edited: 2026-09-10
+:page-last-author: Antigravity agent on behalf of Ryan Johnson
+:page-last-edited: 2026-12-22
 
 ifndef::page-context-active[]
 [.page-context.page-context-footer]
@@ -27,9 +27,11 @@ The marketing site links here from https://connectome-fs.github.io/[connectome-f
 * xref:explanation:model.adoc[Connectome model]
 * xref:explanation:semantic-change-units.adoc[Semantic change units]
 * xref:explanation:navigating-by-content.adoc[Labels versus wires]
+* xref:explanation:content-addressing-security.adoc[Content-addressing security]
 * xref:explanation:editions.adoc[Editions]
 * xref:explanation:bindings.adoc[Language bindings]
 * xref:reference:query.adoc[Query grammar]
+* xref:reference:content-addressing.adoc[Content addressing & policies]
 
 == CLI
 

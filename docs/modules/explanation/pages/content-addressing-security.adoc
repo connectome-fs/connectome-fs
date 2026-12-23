@@ -1,0 +1,176 @@
+= Content-addressing security
+:navtitle: Content-addressing security
+:description: Threat model and ACL boundaries for content-addressed handles — why quantum de-hashing is not the primary risk, where raw digests leak secrets today, and how connectome-fs routes payloads by sensitivity and domain.
+:toc:
+:page-audience: Architects, developers, and security reviewers evaluating content-addressed storage for private or secret files
+:page-usage-context: Explanation article on the docs hub
+:page-orig-author: Ryan Johnson
+:page-last-author: Antigravity agent on behalf of Ryan Johnson
+:page-last-edited: 2026-12-22
+
+ifndef::page-context-active[]
+[.page-context.page-context-lead]
+****
+Audience:: {page-audience}
+****
+
+[.page-context.page-context-footer]
+****
+Original author:: {page-orig-author}
+Latest contributor:: {page-last-author}
+Last updated:: {page-last-edited}
+****
+endif::[]
+
+Using raw content hashes as filenames or access keys creates real security
+risks for files containing secrets *today*, without quantum breakthroughs.
+At the same time, the common worry—that future quantum computers or AI proofs
+will "de-hash" an arbitrary secret file from its digest—points at the wrong
+layer.
+
+This page separates the real structural leaks from the mathematical myths,
+names the exact ACL boundary where raw hashes are harmless versus dangerous,
+and explains how `connectome-fs` enforces explicit policies in
+`connectome-core`.
+
+== Why "de-hashing" is not the primary risk
+
+* *Information theory (Pigeonhole Principle)* — a 256-bit cryptographic hash
+  compresses arbitrary-length data into 32 bytes. Infinitely many inputs map
+  to the same fixed-length digest, so the original bytes of a large file are
+  not mathematically present inside its name to be extracted by AI or algebraic
+  proofs.
+* *Quantum resistance* — Shor's algorithm breaks asymmetric cryptography
+  (RSA, ECC), not symmetric hash functions. Grover's algorithm only offers a
+  quadratic speedup on unstructured search, reducing a
+  stem:[2^{256}] preimage search to stem:[2^{128}] operations—still well
+  beyond physical and thermodynamic limits. Both BLAKE3 and SHA-256 remain
+  quantum-safe for preimage resistance.
+* *Collision vs. preimage* — historical breaks in MD5 and SHA-1 defeated
+  *collision resistance* (crafting two different inputs with the same hash),
+  not arbitrary *preimage recovery* (reconstructing a file from its digest).
+
+Avoid MD5 and SHA-1 for adversarial integrity checks; standardize on 256-bit
+BLAKE3 or SHA-256.
+
+== The real threats when raw hashes are access names
+
+Because cryptographic hashing is deterministic, exposing a bare digest creates
+three immediate leakage vectors:
+
+. *Known-plaintext existence oracle* — anyone who suspects or already holds a
+  file can hash it locally and check whether that digest appears in a directory
+  listing, bucket index, or API response.
+. *Low-entropy / small-secret brute force* — short API keys, passwords,
+  recovery phrases, or templated config files with one changing field have a
+  small input space. An attacker who observes the raw digest can hash candidate
+  inputs offline until one matches.
+. *Cross-user / cross-tenant deduplication side-channels* — in a shared
+  content-addressed store, if User B's upload instantly skips transfer because
+  the digest already exists, User B learns that User A already stored that exact
+  secret.
+
+== The ACL boundary: when raw hashes add zero risk vs. real bugs
+
+On a single-user workstation where directory traversal (`+x`) and directory
+listing (`+r`) are gated behind the *exact same ACL* as file `open`/`read`,
+seeing a raw hash adds no new capability over opening the file directly. If an
+attacker can read the hash name, they can already exfiltrate the payload.
+
+The vulnerability appears whenever *metadata visibility decouples from payload
+read permissions*:
+
+[cols="1,2"]
+|===
+| Decoupling surface | Why raw hashes leak
+
+| POSIX directory vs. inode permissions
+| A low-privilege daemon, backup indexer, or web worker with `r-x` on a shared
+  object directory and no `r--` on a `0600` file cannot read `secret.pem`, yet
+  `readdir` turns raw hash names into a known-plaintext oracle.
+
+| Process and OS observability
+| File paths and arguments routinely surface in `/proc/<pid>/fd`, `ps` /
+  `argv`, `lsof`, shell history, error logs, and crash dumps—often readable by
+  observers who cannot open the underlying file.
+
+| Encrypted-at-rest volumes with cleartext metadata
+| Filesystem designs that encrypt file *blocks* while keeping directory
+  entries, sizes, and object hashes unencrypted for scrubbing or deduplication
+  expose every digest to offline disk inspection without the volume key.
+
+| Network, HTTP, S3, and backup stores
+| Any store where `LIST` or `HEAD` permissions differ from `GET` lets callers
+  probe for known digests without payload access.
+
+| Multi-user / multi-tenant dedup pools
+| Global deduplication across separate trust boundaries turns "already stored"
+  into a covert existence check.
+|===
+
+== How connectome-fs routes payloads
+
+`connectome-fs` already separates mutable machine identity (`NodeId`, a random
+UUIDv4) from content fingerprints. On top of that split, every `Node` carries a
+`Sensitivity` (`standard`, `secret`, `public`) and an optional
+`security_domain` (ACL boundary), and every content binding selects one of four
+canonical `AddressingPolicy` modes.
+
+image::content-addressing-security/secret-boundary-routing.svg["Write requests route by sensitivity and ACL domain to public CAS, domain-keyed CAS, opaque namespace, or encrypted CAS with write-hit collision checks",role=themed-svg]
+
+[cols="1,1,2"]
+|===
+| Policy | Default for | Guarantee
+
+| `domain-keyed-cas`
+| `standard`
+| Computes BLAKE3 keyed mode (or RFC 2104 HMAC-SHA256) with a caller-supplied
+  `DomainKey` scoped to one `security_domain`. Preserves O(1) deduplication
+  inside the ACL boundary with zero cross-domain leakage. Keys are redacted in
+  `Debug`, zeroized on drop, never stored in SQLite, and never accepted on
+  CLI `argv`.
+
+| `opaque-namespace`
+| `secret`
+| Assigns a fresh CSPRNG handle (`opaque:<uuid-v4>`), disables deduplication
+  entirely, and stores a per-object random 32-byte salt plus salted BLAKE3 MAC
+  for read integrity. Two identical low-entropy secrets produce distinct
+  handles, storage keys, salts, and integrity tags.
+
+| `encrypted-cas`
+| opt-in (untrusted backends)
+| Requires type-enforced `ContentPayload::Ciphertext` with explicit
+  `encryption_scheme` metadata (`H(Encrypt(K, plaintext))`). Plaintext cannot
+  be passed accidentally. Decouples the digest from plaintext even on offline
+  encrypted disks or third-party object stores.
+
+| `public-raw-cas`
+| `public`
+| Uses raw unkeyed 256-bit BLAKE3 or SHA-256 for shareable artifacts and
+  cross-OS interoperability (`Get-FileHash`, `sha256sum`, `shasum -a 256`).
+  *Hard-rejected* (`StoreError::PolicyViolation`) for `secret` nodes.
+|===
+
+=== Write-hit collision checks without a prefix cache
+
+With 256-bit cryptographic hashes, accidental collisions are infeasible
+(stem:[2^{-128}] birthday bound), so comparing a cached prefix of `N` bytes on
+every read and write wastes I/O *and* creates a second metadata leak boundary.
+
+Instead, `connectome-core` defaults to
+`CollisionCheckPolicy::VerifyBytesOnMatch`:
+
+* Unique writes and normal reads perform *zero* extra reads.
+* No plaintext prefix bytes are ever cached beside digests in SQLite.
+* Only when a CAS digest *already exists* on write does the store read the
+  existing blob and compare full bytes against the incoming payload—returning
+  `DedupOutcome::Deduplicated` if equal or `StoreError::HashCollision` if not.
+
+== Related
+
+* xref:reference:content-addressing.adoc[Content addressing reference] (API, schema, CLI, built-in OS hashing tools)
+* xref:howto:secrets-and-hashing.adoc[How to store secrets and compare hashes]
+* xref:navigating-by-content.adoc[Labels versus wires]
+* xref:model.adoc[Connectome model]
+* xref:compatibility-projection.adoc[Compatibility projection]
+* xref:pathogenesis-and-composition.adoc[Pathogenesis and composition]

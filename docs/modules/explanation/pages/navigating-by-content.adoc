@@ -78,6 +78,18 @@ It does not manage the semantic life cycle of application labels.
 Connectome-fs and the HCI Nerdz proposal stay on the application / association plane — complementary in UX, orthogonal in layering.
 See also xref:semantic-change-units.adoc[Semantic change units] (Unison, feature nodes, auto-forward).
 
+== Security boundary for private and secret files
+
+Raw content hashes (stem:[Hash(Bytes)]) are safe for public, shareable
+artifacts. For private files and secrets, exposing a bare digest leaks
+existence, low-entropy secrets, and cross-tenant deduplication state whenever
+metadata visibility decouples from payload read permissions.
+
+`connectome-fs` defaults private nodes to per-ACL `domain-keyed-cas` and
+`secret` nodes to `opaque-namespace` (random handle, salted integrity tag,
+no deduplication), with opt-in `encrypted-cas` for untrusted backends. See
+xref:content-addressing-security.adoc[Content-addressing security].
+
 == Near-term for this repo
 
 * Prefer node ids and typed edges in the model; treat vendor paths as compatibility projections (xref:compatibility-projection.adoc[Compatibility projection])

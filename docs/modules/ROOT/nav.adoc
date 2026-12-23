@@ -4,6 +4,7 @@
 * How-to
 ** xref:howto:multi-names.adoc[Multi-names]
 ** xref:howto:contexts.adoc[Contexts]
+** xref:howto:secrets-and-hashing.adoc[Secrets and hashing]
 * Explanation
 ** xref:explanation:model.adoc[Connectome model]
 ** xref:explanation:editions.adoc[Editions]
@@ -11,6 +12,7 @@
 ** xref:explanation:semantic-change-units.adoc[Semantic change units]
 ** xref:explanation:pathogenesis-and-composition.adoc[Pathogenesis and composition]
 ** xref:explanation:navigating-by-content.adoc[Labels versus wires]
+** xref:explanation:content-addressing-security.adoc[Content-addressing security]
 ** xref:explanation:compatibility-projection.adoc[Compatibility projection]
 ** xref:explanation:intra-file-resource-forks.adoc[Intra-file resource forks]
 ** xref:explanation:app-connection-offload.adoc[App connection offload]
@@ -20,5 +22,6 @@
 ** xref:explanation:site-architecture.adoc[Site architecture]
 * Reference
 ** xref:reference:query.adoc[Query grammar]
+** xref:reference:content-addressing.adoc[Content addressing]
 ** xref:reference:git-ai-provenance.adoc[Git AI provenance]
 * xref:changelog.adoc[Changelog]

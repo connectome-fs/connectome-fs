@@ -129,7 +129,7 @@ Compiler-triggered snapshots are optional automation later.
 
 * Private overlay networks or “our own internet” to replace DNS
 * Kernel / minifilter identity assignment
-* Auto-publish of dependency graphs (secret leakage risk)
+* Auto-publish of dependency graphs (secret leakage risk — see xref:content-addressing-security.adoc[Content-addressing security])
 * Replacing git remotes wholesale
 
 Those sit on the longer connectome-fs roadmap (publish associations, mounts, internet-backed features).

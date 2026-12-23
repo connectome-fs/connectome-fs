@@ -35,6 +35,12 @@ const diagrams = [
       "docs/modules/explanation/images/pathogenesis-and-composition/identity-lenses",
     ],
   },
+  {
+    stem: "diagrams/content-addressing-security/secret-boundary-routing",
+    consumers: [
+      "docs/modules/explanation/images/content-addressing-security/secret-boundary-routing",
+    ],
+  },
 ];
 
 function run(args) {

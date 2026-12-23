@@ -1,0 +1,193 @@
+= Content addressing and OS hashing reference
+:navtitle: Content addressing
+:description: Reference for Sensitivity, AddressingPolicy, DomainKey, SQLite v3 content schema, cfs bind-content/inspect/verify/hash commands, and built-in OS hashing tools.
+:toc:
+:page-audience: Developers and operators binding content in connectome-fs or comparing files with native OS tools
+:page-usage-context: Reference page on the docs hub
+:page-orig-author: Ryan Johnson
+:page-last-author: Antigravity agent on behalf of Ryan Johnson
+:page-last-edited: 2026-12-22
+
+ifndef::page-context-active[]
+[.page-context.page-context-lead]
+****
+Audience:: {page-audience}
+****
+
+[.page-context.page-context-footer]
+****
+Original author:: {page-orig-author}
+Latest contributor:: {page-last-author}
+Last updated:: {page-last-edited}
+****
+endif::[]
+
+Design rationale and threat model:
+xref:explanation:content-addressing-security.adoc[Content-addressing security].
+
+== Core types (`connectome-core`)
+
+=== `Sensitivity`
+
+[cols="1,1,2"]
+|===
+| Canonical value | Default policy | Intent
+
+| `standard`
+| `domain-keyed-cas`
+| Ordinary private files scoped to an ACL domain.
+
+| `secret`
+| `opaque-namespace`
+| Credentials, API keys, passwords, seed phrases, low-entropy configs. Rejects
+  `public-raw-cas`.
+
+| `public`
+| `public-raw-cas`
+| Shareable releases and artifacts safe to identify by unkeyed digest.
+|===
+
+=== `AddressingPolicy`
+
+[cols="1,1,2"]
+|===
+| Canonical value | Handle format | Storage key format
+
+| `domain-keyed-cas`
+| `keyed:<alg>:<hex>`
+| `k_<alg>_<hex>`
+
+| `opaque-namespace`
+| `opaque:<uuid-v4>`
+| `o_<simple-uuid>`
+
+| `encrypted-cas`
+| `enc:<alg>:<hex>`
+| `e_<alg>_<hex>`
+
+| `public-raw-cas`
+| `raw:<alg>:<hex>`
+| `r_<alg>_<hex>`
+|===
+
+=== `HashAlgorithm`
+
+* `blake3` (default) — 256-bit BLAKE3 (unkeyed or native keyed mode).
+* `sha256` — 256-bit SHA-256 (unkeyed or RFC 2104 HMAC-SHA256).
+
+=== `CollisionCheckPolicy`
+
+* `VerifyBytesOnMatch` (default) — on CAS write hit only, compares full stored
+  bytes against incoming bytes; mismatches return `StoreError::HashCollision`.
+* `TrustDigest` — skips byte comparison on write hit.
+
+=== `DomainKey`
+
+* 256-bit (`[u8; 32]`) caller-supplied key scoped to one `security_domain`.
+* Custom `Debug` prints `DomainKey([REDACTED])`.
+* Zeroizes internal bytes on `Drop`.
+* Constructors: `from_bytes`, `from_hex` (64 hex chars), `derive_from_secret`,
+  `generate`.
+* Never persisted in SQLite.
+
+== SQLite schema (migration v3)
+
+Opening a store idempotently adds:
+
+* `nodes.sensitivity TEXT NOT NULL DEFAULT 'standard'`
+* `nodes.security_domain TEXT`
+* `content_objects` keyed by `(security_domain, object_handle)` storing
+  `storage_key`, `policy`, `algorithm`, `byte_len`, `integrity_tag`,
+  `integrity_salt_hex`, `encryption_scheme`, `encryption_key_id`.
+* `node_content` mapping `node_id` (foreign key cascade delete) to
+  `(security_domain, object_handle)`.
+* `schema_migrations(version)` record `3`.
+
+No domain keys and no plaintext prefix bytes are stored in the database.
+
+== `cfs` CLI commands
+
+[cols="1,2"]
+|===
+| Command | Summary
+
+| `cfs add --sensitivity <standard\|secret\|public> --domain <name>`
+| Create a node with explicit sensitivity and security domain.
+
+| `cfs bind-content <node-id> [--file <path> \| --stdin]`
+| Bind payload bytes via `--policy`, `--algorithm`, `--domain`, `--key-file`,
+  `--key-env` (default `CFS_DOMAIN_KEY_HEX`), `--encryption-scheme`,
+  `--encryption-key-id`, `--trust-digest`, `--reveal-handle`. Defaults
+  `--blob-dir` to `<db-parent>/<db-stem>.blobs`.
+
+| `cfs inspect <node-id> [--reveal-handle]`
+| Show node metadata, name tokens, and content binding. Secret handles render
+  as `<redacted-secret-handle>` unless `--reveal-handle` is passed.
+
+| `cfs verify <node-id> [--blob-dir <dir>] [--key-file <path>] [--key-env <VAR>]`
+| Re-read the stored blob and verify byte length plus constant-time digest/MAC.
+
+| `cfs hash [--file <path> \| --stdin] [--algorithm <blake3\|sha256>] [--keyed]`
+| Print lowercase hex digest (defaults to `sha256` for OS parity). With
+  `--keyed`, reads key material from `--key-file` or env (`CFS_DOMAIN_KEY_HEX`
+  for `blake3`, `CFS_HMAC_KEY` for `sha256`).
+|===
+
+WARNING: Never pass secret keys or passphrases on CLI `argv`. `cfs` only
+accepts keys via `--key-file` or environment variables to prevent leaks via
+`ps`, `/proc`, and shell history.
+
+== Built-in OS hashing tools (quick reference)
+
+All mainstream OSes ship SHA-256 tools out of the box for comparing files or
+strings without transmitting contents. Avoid MD5 and SHA-1 for adversarial
+integrity checks.
+
+[cols="1,2,2"]
+|===
+| OS / tool | File | String (avoid trailing newline)
+
+| Windows PowerShell (`Get-FileHash`)
+| `Get-FileHash .\target.iso -Algorithm SHA256`
+| `$b=[Text.Encoding]::UTF8.GetBytes("text"); (Get-FileHash -InputStream ([IO.MemoryStream]::new($b)) -Algorithm SHA256).Hash`
+
+| Windows CMD (`certutil`)
+| `certutil -hashfile target.iso SHA256`
+| Not supported natively on `stdin` without a temp file.
+
+| Linux GNU `coreutils`
+| `sha256sum target.iso` (or `cksum -a sha256 target.iso`)
+| `printf '%s' "text" \| sha256sum`
+
+| macOS / BSD
+| `shasum -a 256 target.iso`
+| `printf '%s' "text" \| shasum -a 256`
+|===
+
+=== Keyed comparison for low-entropy strings (HMAC-SHA256)
+
+Raw hashes of short strings, passwords, or predictable payloads are vulnerable
+to offline dictionary lookup. Use a keyed MAC with a shared secret:
+
+* Linux / macOS (`openssl`):
++
+[source,bash]
+----
+printf '%s' "low-entropy-string" | openssl dgst -sha256 -hmac "$SHARED_SECRET"
+----
+
+* PowerShell:
++
+[source,powershell]
+----
+$hmac = [System.Security.Cryptography.HMACSHA256]::new([Text.Encoding]::UTF8.GetBytes($env:SHARED_SECRET))
+[BitConverter]::ToString($hmac.ComputeHash([Text.Encoding]::UTF8.GetBytes("low-entropy-string"))).Replace("-", "").ToLowerInvariant()
+----
+
+* `connectome-fs` (`cfs hash`):
++
+[source,powershell]
+----
+# Reads key from CFS_HMAC_KEY (or --key-file)
+printf '%s' "low-entropy-string" | cfs hash --algorithm sha256 --keyed
+----

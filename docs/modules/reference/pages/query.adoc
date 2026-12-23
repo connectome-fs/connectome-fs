@@ -29,6 +29,8 @@ endif::[]
 * `role:<name>`
 * `creator:<name>`
 * `category:<name>`
+* `sensitivity:<standard|secret|public>` — filter by content-addressing sensitivity
+* `domain:<name>` — filter by ACL security domain (case-insensitive)
 * `token:<role>=<value>` — match a name token (e.g. `token:basename=pcss`)
 * `link:<assoc-type>` — nodes that participate in that association type
 * `text:<substring>` — substring match across name tokens
@@ -48,6 +50,7 @@ xref:explanation:shell-query-surface.adoc[Shell query surface].
 ----
 cfs query "shard:user-authored token:basename=pcss"
 cfs query "kind:file category:Documents"
+cfs query "sensitivity:secret domain:user:ryan"
 cfs query "link:generated-from"
 # experimental:
 cfs query "edition:agent-try-3 kind:file category:Documents"

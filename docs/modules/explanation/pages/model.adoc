@@ -86,6 +86,16 @@ xref:intra-file-resource-forks.adoc[Intra-file resource forks]. Partner:
 link:https://docs.devcentr.org/uniconfig/[UniConfig / ConfigUI] vocabulary
 resolution on DevCentr docs.
 
+== Content addressing and secret boundaries
+
+Nodes use random UUIDv4 identifiers as mutable identity, keeping human labels
+separate from content fingerprints. Each node carries a `Sensitivity`
+(`standard`, `secret`, `public`) and optional `security_domain` controlling
+whether payloads bind via `domain-keyed-cas`, `opaque-namespace`,
+`encrypted-cas`, or `public-raw-cas`. Raw digests are forbidden for `secret`
+nodes. See xref:content-addressing-security.adoc[Content-addressing security]
+and xref:reference:content-addressing.adoc[Content addressing reference].
+
 == Source ODTs
 
 See `docs/gdrive-odt/` for exported originals and

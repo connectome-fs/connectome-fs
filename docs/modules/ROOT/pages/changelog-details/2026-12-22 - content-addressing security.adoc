@@ -1,0 +1,31 @@
+= 2026-12-22
+:hide-page:
+:navtree-parent: changelog.adoc
+
+== Content-addressing security and secret boundaries
+
+Adds explicit sensitivity classification (`standard`, `secret`, `public`) and
+four canonical addressing policies (`domain-keyed-cas`, `opaque-namespace`,
+`encrypted-cas`, `public-raw-cas`) across `connectome-core`, the `cfs` CLI,
+SQLite schema migration v3, and documentation.
+
+=== Key changes
+
+* *Core (`connectome-core`)* — added `src/content.rs` with BLAKE3 keyed mode,
+  RFC 2104 HMAC-SHA256, zeroized/redacted `DomainKey`, type-enforced
+  `ContentPayload::Ciphertext`, `FsBlobStore` (traversal validation + atomic
+  write), `MemoryBlobStore`, write-hit-only `VerifyBytesOnMatch` collision
+  checks, and constant-time verification (`subtle`).
+* *Schema v3* — idempotently adds `nodes.sensitivity`, `nodes.security_domain`,
+  `content_objects`, and `node_content` without storing domain keys or
+  plaintext prefix bytes.
+* *Query & CLI (`cfs`)* — added `sensitivity:` and `domain:` query filters,
+  `cfs add --sensitivity/--domain`, `cfs bind-content`, `cfs inspect`,
+  `cfs verify`, and `cfs hash` (keyed or unkeyed; key material via `--key-file`
+  or environment variables only, never `argv`).
+* *Manifest hygiene* — inherited `license-file`, `repository`, and `authors`
+  from `Cargo.toml` workspace metadata to eliminate unused-field warnings.
+* *Diagram & docs* — added the canonical themed Mermaid routing diagram,
+  explanation/reference/how-to pages, cross-links from existing essays, and a
+  design-origin record in
+  xref:changelog-details/history/2026-12-22-hashing-security-origin.adoc[history].

@@ -78,6 +78,7 @@ cargo run -p connectome-cli -- --db demo.db query "token:basename=pcss"
 ## Explanation (highlights)
 
 * [Connectome model](docs/modules/explanation/pages/model.adoc)
+* [Content-addressing security](docs/modules/explanation/pages/content-addressing-security.adoc)
 * [Semantic change units](docs/modules/explanation/pages/semantic-change-units.adoc)
 * [Editions](docs/modules/explanation/pages/editions.adoc) &middot; [VCS collapse](docs/modules/explanation/pages/vcs-collapse.adoc)
 
